@@ -3,7 +3,7 @@
 #include "../../include/cdns_qspi.h"
 #include "../../include/sys.h"
 
-#include <string.h>
+#include <stddef.h>
 
 #define PANPU_QSPI_TIMEOUT_LOOPS       1000000UL
 #define PANPU_QSPI_READ_SAMPLE_BYTES   8U
@@ -14,19 +14,67 @@
 #define PANPU_QSPI_FLASH_CMD_READ_DATA    0x03U
 #define PANPU_QSPI_FLASH_CMD_PAGE_PROGRAM 0x02U
 
+#define PANPU_QSPI_UART_DUMMY_BAUD_DIV    0x03U
+#define PANPU_QSPI_UART_DUMMY_MODE_BITS   0xA0U
+
 #define PANPU_RCC_QSPISEL_POS           4U
 #define PANPU_RCC_QSPISEL_MASK          (0x3UL << PANPU_RCC_QSPISEL_POS)
 #define PANPU_RCC_AHB3_QSPI_EN          (0x1UL << 14U)
 #define PANPU_RCC_AHB3_QSPI_RST         (0x1UL << 14U)
 
-static CDNS_QSPI_TypeDef *const g_panpu_qspi_dev = (CDNS_QSPI_TypeDef *)QSPI_R_BASE;
+#ifndef PANPU_QSPI_ENABLE_CLOCK_INIT
+#define PANPU_QSPI_ENABLE_CLOCK_INIT    1U
+#endif
+
+#ifndef PANPU_QSPI_CONTROLLER_BASE
+#define PANPU_QSPI_CONTROLLER_BASE      QSPI_R_BASE
+#endif
+
+#ifndef PANPU_QSPI_CAPTURE_MODULE_ID
+#define PANPU_QSPI_CAPTURE_MODULE_ID    1U
+#endif
+
+static CDNS_QSPI_TypeDef *const g_panpu_qspi_dev =
+    (CDNS_QSPI_TypeDef *)PANPU_QSPI_CONTROLLER_BASE;
 static panpu_qspi_diag_t g_panpu_qspi_diag;
 static bool g_panpu_qspi_ready = false;
+static volatile uint32_t g_panpu_qspi_trace = 0U;
 
 static void panpu_qspi_stage(uint32_t step) { g_panpu_qspi_diag.step = step; }
 
+static void panpu_qspi_trace_set(uint32_t trace) { g_panpu_qspi_trace = trace; }
+
+static void panpu_qspi_zero_bytes(void *buffer, size_t size) {
+  uint8_t *bytes = (uint8_t *)buffer;
+
+  while (size != 0U) {
+    *bytes++ = 0U;
+    size--;
+  }
+}
+
 static void panpu_qspi_stig_command_reset(CDNS_QSPI_STIG_CommandTypeDef *command) {
-  memset(command, 0, sizeof(*command));
+  panpu_qspi_zero_bytes(command, sizeof(*command));
+}
+
+static void panpu_qspi_diag_reset(void) {
+  panpu_qspi_zero_bytes(&g_panpu_qspi_diag, sizeof(g_panpu_qspi_diag));
+}
+
+static void panpu_qspi_apply_uart_dummy_config(void) {
+  uint32_t config = g_panpu_qspi_dev->CONFIG;
+  uint32_t mode = g_panpu_qspi_dev->MODE_BIT;
+
+  config &= ~(0x0FUL << CDNS_QSPI_CONFIG_BAUD_DIV_POS);
+  config |=
+      ((uint32_t)PANPU_QSPI_UART_DUMMY_BAUD_DIV << CDNS_QSPI_CONFIG_BAUD_DIV_POS);
+  config |= (0x01UL << CDNS_QSPI_CONFIG_DAC_EN_POS);
+  config |= (0x01UL << CDNS_QSPI_CONFIG_EN_POS);
+  g_panpu_qspi_dev->CONFIG = config;
+
+  mode &= 0xFFFFFF00UL;
+  mode |= PANPU_QSPI_UART_DUMMY_MODE_BITS;
+  g_panpu_qspi_dev->MODE_BIT = mode;
 }
 
 static int panpu_qspi_wait_idle(void) {
@@ -157,6 +205,9 @@ static bool panpu_qspi_jedec_id_valid(const uint8_t *jedec_id) {
 }
 
 static void panpu_qspi_clock_init(void) {
+#if (PANPU_QSPI_ENABLE_CLOCK_INIT == 0U)
+  return;
+#else
   RCC->D1CCIPR &= ~PANPU_RCC_QSPISEL_MASK;
   RCC->AHB3ENR |= PANPU_RCC_AHB3_QSPI_EN;
   (void)RCC->AHB3ENR;
@@ -165,6 +216,7 @@ static void panpu_qspi_clock_init(void) {
   RCC->AHB3RSTR &= ~PANPU_RCC_AHB3_QSPI_RST;
   __DSB();
   __ISB();
+#endif
 }
 
 static int panpu_qspi_controller_init(void) {
@@ -172,15 +224,33 @@ static int panpu_qspi_controller_init(void) {
   CDNS_QSPI_WriteInstructionTypeDef write_instruction;
   CDNS_QSPI_DeviceSizeTypeDef device_size;
 
+  panpu_qspi_trace_set(0x40U);
   panpu_qspi_stage(0x11U);
+  panpu_qspi_trace_set(0x41U);
   panpu_qspi_clock_init();
+  panpu_qspi_trace_set(0x42U);
 
   panpu_qspi_stage(0x12U);
-  g_panpu_qspi_diag.module_id = CDNS_QSPI_ModuleIDGet(g_panpu_qspi_dev);
+  panpu_qspi_trace_set(0x43U);
   g_panpu_qspi_diag.config = g_panpu_qspi_dev->CONFIG;
+  panpu_qspi_trace_set(0x44U);
+#if (PANPU_QSPI_CAPTURE_MODULE_ID != 0U)
+  panpu_qspi_trace_set(0x45U);
+  g_panpu_qspi_diag.module_id = CDNS_QSPI_ModuleIDGet(g_panpu_qspi_dev);
+  panpu_qspi_trace_set(0x46U);
+#else
+  g_panpu_qspi_diag.module_id = 0U;
+#endif
 
+  panpu_qspi_trace_set(0x47U);
   CDNS_QSPI_initial(g_panpu_qspi_dev);
+  panpu_qspi_trace_set(0x48U);
 
+  panpu_qspi_trace_set(0x48A0U);
+  panpu_qspi_apply_uart_dummy_config();
+  panpu_qspi_trace_set(0x48A1U);
+
+  panpu_qspi_trace_set(0x49U);
   read_instruction.ReadOpcode = PANPU_QSPI_FLASH_CMD_READ_DATA;
   read_instruction.InstructionType = CDNS_QSPI_INSTR_STD;
   read_instruction.AddressType = CDNS_QSPI_TRANSFER_STD;
@@ -189,14 +259,18 @@ static int panpu_qspi_controller_init(void) {
   read_instruction.DummyClocks = 0U;
   read_instruction.DDREnable = 0U;
   CDNS_QSPI_ReadInstructionSet(g_panpu_qspi_dev, &read_instruction);
+  panpu_qspi_trace_set(0x4AU);
 
+  panpu_qspi_trace_set(0x4BU);
   write_instruction.WriteOpcode = PANPU_QSPI_FLASH_CMD_PAGE_PROGRAM;
   write_instruction.AddressType = CDNS_QSPI_TRANSFER_STD;
   write_instruction.DataType = CDNS_QSPI_TRANSFER_STD;
   write_instruction.DummyClocks = 0U;
   write_instruction.WELDisable = 0U;
   CDNS_QSPI_WriteInstructionSet(g_panpu_qspi_dev, &write_instruction);
+  panpu_qspi_trace_set(0x4CU);
 
+  panpu_qspi_trace_set(0x4DU);
   device_size.NumberAddrBytes = 3U;
   device_size.PageSize = 256U;
   device_size.BlockSize = 0U;
@@ -205,13 +279,21 @@ static int panpu_qspi_controller_init(void) {
   device_size.ChipSelect2Size = 0U;
   device_size.ChipSelect3Size = 0U;
   CDNS_QSPI_DeviceSizeSet(g_panpu_qspi_dev, &device_size);
+  panpu_qspi_trace_set(0x4EU);
 
+  panpu_qspi_trace_set(0x4FU);
   CDNS_QSPI_ReadCaptureSet(g_panpu_qspi_dev, 1U, 0U, 0U, 0U);
+  panpu_qspi_trace_set(0x50U);
   CDNS_QSPI_TXThresholdSet(g_panpu_qspi_dev, 1U);
+  panpu_qspi_trace_set(0x51U);
   CDNS_QSPI_RXThresholdSet(g_panpu_qspi_dev, 1U);
+  panpu_qspi_trace_set(0x52U);
 
+  panpu_qspi_trace_set(0x53U);
   g_panpu_qspi_diag.config = g_panpu_qspi_dev->CONFIG;
+  panpu_qspi_trace_set(0x54U);
   panpu_qspi_stage(0x13U);
+  panpu_qspi_trace_set(0x55U);
   return panpu_qspi_wait_idle();
 }
 
@@ -220,56 +302,74 @@ void panpu_qspi_board_init(void) { (void)panpu_qspi_init(); }
 int panpu_qspi_init(void) {
   int rc;
 
+  panpu_qspi_trace_set(0x30U);
   if (g_panpu_qspi_ready) {
+    panpu_qspi_trace_set(0x31U);
     return PANPU_QSPI_OK;
   }
 
-  memset(&g_panpu_qspi_diag, 0, sizeof(g_panpu_qspi_diag));
+  panpu_qspi_trace_set(0x32U);
+  panpu_qspi_diag_reset();
+  panpu_qspi_trace_set(0x33U);
   panpu_qspi_stage(0x10U);
 
+  panpu_qspi_trace_set(0x34U);
   rc = panpu_qspi_controller_init();
   g_panpu_qspi_diag.init_rc = (uint32_t)rc;
   g_panpu_qspi_ready = (rc == PANPU_QSPI_OK);
+  panpu_qspi_trace_set(0x35U);
   return rc;
 }
 
 int panpu_qspi_probe(void) {
   int rc;
 
+  panpu_qspi_trace_set(0x20U);
   panpu_qspi_stage(0x20U);
+  panpu_qspi_trace_set(0x21U);
   rc = panpu_qspi_init();
   if (rc != PANPU_QSPI_OK) {
     g_panpu_qspi_diag.probe_rc = (uint32_t)rc;
+    panpu_qspi_trace_set(0x22U);
     return rc;
   }
 
+  panpu_qspi_trace_set(0x23U);
   panpu_qspi_stage(0x21U);
   rc = panpu_qspi_flash_read_id(g_panpu_qspi_diag.jedec_id);
   if (rc != PANPU_QSPI_OK) {
     g_panpu_qspi_diag.probe_rc = (uint32_t)rc;
+    panpu_qspi_trace_set(0x24U);
     return rc;
   }
 
   if (!panpu_qspi_jedec_id_valid(g_panpu_qspi_diag.jedec_id)) {
     g_panpu_qspi_diag.probe_rc = PANPU_QSPI_ERR_INVALID_ID;
+    panpu_qspi_trace_set(0x25U);
     return PANPU_QSPI_ERR_INVALID_ID;
   }
 
+  panpu_qspi_trace_set(0x26U);
   panpu_qspi_stage(0x22U);
   rc = panpu_qspi_flash_read_status(&g_panpu_qspi_diag.flash_status);
   if (rc != PANPU_QSPI_OK) {
     g_panpu_qspi_diag.probe_rc = (uint32_t)rc;
+    panpu_qspi_trace_set(0x27U);
     return rc;
   }
 
+  panpu_qspi_trace_set(0x28U);
   panpu_qspi_stage(0x23U);
   rc = panpu_qspi_flash_read(PANPU_QSPI_READ_SAMPLE_ADDR,
                              g_panpu_qspi_diag.sample_data,
                              PANPU_QSPI_READ_SAMPLE_BYTES);
   g_panpu_qspi_diag.probe_rc = (uint32_t)rc;
+  panpu_qspi_trace_set(0x29U);
   return rc;
 }
 
 bool panpu_qspi_is_ready(void) { return g_panpu_qspi_ready; }
 
 const panpu_qspi_diag_t *panpu_qspi_diag_get(void) { return &g_panpu_qspi_diag; }
+
+uint32_t panpu_qspi_trace_get(void) { return g_panpu_qspi_trace; }
