@@ -346,8 +346,14 @@ PANPU_RTOS_ALIAS_CTEST  := panpu_rtos_bringup
 PANPU_RTOS_TEST_CTEST   := panpu_rtos_bringup_test
 PANPU_RTOS_CTEST_OBJECT := panpu_rtos_bringup_entry.o
 PANPU_RTOS_CTEST_SRC    := ${GCCDIR}/ctest/SYSTEM/panpu_rtos_bringup_test.c
+PANPU_QSPI_COMPAT_DIR   := ${GCCDIR}/ctest/SYSTEM/qspi_rtos_compat
+PANPU_QSPI_CTEST_OBJECTS := cdns_qspi_example.o panpu_qspi.o
+PANPU_QSPI_INCLUDE_FLAGS := \
+	-I ${PANPU_QSPI_COMPAT_DIR} \
+	-I ${GCCDIR}/include
 PANPU_RTOS_CTEST_DEPS   := \
 	${PANPU_RTOS_CTEST_SRC} \
+	${PANPU_QSPI_COMPAT_DIR}/core_cmInstr.h \
 	${GCCDIR}/include/cdns_qspi.c \
 	${GCCDIR}/include/cdns_qspi.h \
 	${GCCDIR}/panpu_rtos/app/main.c \
@@ -363,6 +369,7 @@ PANPU_RTOS_CTEST_DEPS   := \
 PANPU_RTOS_SYSTICK_OBJECT := panpu_rtos_systick_hal.o
 PANPU_RTOS_SYSTICK_SRC    := ${GCCDIR}/include/systick_lib.c
 PANPU_RTOS_INCLUDE_FLAGS := \
+	-I ${PANPU_QSPI_COMPAT_DIR} \
 	-I ${GCCDIR}/include \
 	-I ${GCCDIR}/panpu_rtos/app \
 	-I ${GCCDIR}/panpu_rtos/board \
@@ -467,6 +474,10 @@ ${HEX_FILE}: ${CORE_OBJECT} ${START_OBJECT} ${CTEST_OBJECT} ${SW_HEXS}
 $(filter %.o, ${CTESTNAME}): %.o : %.c
 	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
 	 $(CC) -c $(CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ -I ${GCCDIR}/include 
+
+$(filter %.o, ${PANPU_QSPI_CTEST_OBJECTS}): %.o : %.c
+	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
+	 $(CC) -c $(CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_QSPI_INCLUDE_FLAGS}
 
 $(filter-out ${PANPU_RTOS_SYSTICK_OBJECT},$(filter %.o, $(CORE_OBJECT))): %.o : %.c
 	@echo  -e "\e[1;44mPrepare $@ \e[0m"

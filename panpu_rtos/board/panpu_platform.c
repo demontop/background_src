@@ -24,7 +24,7 @@ static bool g_panpu_dwt_ready = false;
 static uint32_t g_panpu_dwt_last_cycles = 0U;
 static uint64_t g_panpu_dwt_wrap_cycles = 0ULL;
 
-//void panpu_qspi_board_init(void) __attribute__((weak));
+void panpu_qspi_board_init(void) __attribute__((weak));
 
 static void panpu_platform_lowlevel_init(void) {
 #if defined(__FPU_USED) && (__FPU_PRESENT == 1U) && (__FPU_USED == 1U)
@@ -138,9 +138,9 @@ void SystemCoreClockUpdate(void) {
 }
 
 __attribute__((weak)) void panpu_platform_board_init(void) {
-  //if (panpu_qspi_board_init != 0) {
-  //  panpu_qspi_board_init();
-  //}
+  if (panpu_qspi_board_init != 0) {
+    panpu_qspi_board_init();
+  }
 }
 
 void panpu_platform_init(void) {
