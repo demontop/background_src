@@ -1,0 +1,6 @@
+#ifndef NPU_RTOS_OPERATOR_DESCRIPTOR_COMPAT_H
+#define NPU_RTOS_OPERATOR_DESCRIPTOR_COMPAT_H
+
+#include "operator_descriptor_rtos.h"
+
+#endif /* NPU_RTOS_OPERATOR_DESCRIPTOR_COMPAT_H */

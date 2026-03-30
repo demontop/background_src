@@ -1,0 +1,449 @@
+#!/bin/bash
+export PROJ_HOME=../../../../
+#export DESIGNWARE_HOME=/tenwaydata05/data05/tools/syn2/vip_install
+
+if [[ `echo $DESIGNWARE_HOME` == "" ]]
+then
+  echo "Please source env.tcl first to setup the environment var..."
+  exit
+fi
+
+product='H743'
+process='smic40nm'
+
+
+pwd_dir=`pwd`
+timeout_hour=12
+datetime=`date +%Y%m%d`
+testname='panpu_dummy_test'
+ctestname='default'
+func_mode='default'
+boot_mode='itm'
+sim_mode='rtl'
+seed=12345
+corner='wc'
+defines='default'
+mixsim=0
+upf=0
+pg=0
+vbat=0
+launch_all_regress='no'
+alllist='no'
+launch_verdi='no'
+launch_verdikdb='no'
+launch_verdiswhw='no'
+auto_gen_hex='no'
+dump_wave=1
+regress_dump_wave=0
+no_compile=0
+regrmode='legacy'
+only_build='no'
+load_coverage='no'
+regr_dir=''
+ccov=0
+verbosity='UVM_LOW'
+conly=0
+tarmac='yes'
+
+regr_list_dir='regr_list'
+freq='72m'
+bin_dir='sw_bins'
+
+while :
+do
+  case $1 in
+    -t | -test)
+      testname=$2
+      ctestname=$2
+      shift 2
+      ;;
+    -c | -ctest)
+      ctestname=$2
+      shift 2
+      ;;
+    -f | -func)
+      func_mode=$2
+      shift 2
+      ;;
+    -seed)
+      seed=$2
+      shift 2
+      ;;
+    -b | -boot)
+      boot_mode=$2
+      shift 2
+      ;;
+    -s | -sim)
+      sim_mode=$2
+      shift 2
+      ;;
+    -mixsim | -ms)
+      mixsim=1
+      shift 1
+      ;;
+    -168m | -168M)
+      freq='168m'
+      shift 1
+      ;;
+    -192m | -192M)
+      freq='192m'
+      shift 1
+      ;;
+    -200m | -200M)
+      freq='200m'
+      shift 1
+      ;;
+    -upf)
+      upf=1
+      shift 1
+      ;;
+    -pg)
+      upf='pg'
+      shift 1
+      ;;
+    -vbat)
+      vbat=1
+      shift 1
+      ;;
+    -conly)
+      conly=1
+      shift 1
+      ;;
+    -nc | -no_core)
+      boot_mode='nc'
+      shift 1
+      ;;
+    -cn | -corner)
+      corner=$2
+      shift 2
+      ;;
+    -a | -auto)
+      echo "auto generate .hex for software bin"
+      auto_gen_hex='yes'
+      shift 1
+      ;;
+    -D*)
+      def_var=$1
+      defines=$defines"+${def_var#*-D}"
+      shift 1
+      ;;
+    -h | -help | --help)
+      echo "ltrun -t testname [-c ctestname] [-f|-func func_mode] [-b|-boot sram|flash] [-s|-sim rtl|gate] [-cn|-corner zd|wc|bc|tc] [-DDEFINES] [-verdikdb|-eclipse]"
+      echo "-t testname:           uvm testname, if not set , default use leto32_dummy_test"
+      echo "-c ctestname:          ctest name, the same with bin/hex file name, if not set, the default value is the same with uvm testname"
+      echo "-f|func func_mode:     set the func mode, such as i2c, spi, usart, etc, default is not set any block function"
+      echo "-b|boot sram|flash|system:    set the boot memeory, from sram or flash or flash system, default is from sram"
+      echo "-s|sim rtl|gate:       set the simulation with rtl or netlist, default is rtl"
+      echo "-cn|corner zd|wc|bc|tc only used when netlist simulation to set simulaton sdf corner, 'zd' is zero delay"
+      echo "-DDFINES:              to define macros, for exampe, -DDEBUG will add +define+DEBUG in vcs compile option"
+      echo "-verdikdb:             invoke verdi and load fsdb/log automatically"
+      echo "-eclipse:             invoke eclipse for hw/sw debugging"
+      exit
+      ;;
+    -regress | -regr)
+      regression='yes'
+      regr_list=$2
+
+      if [[ ! -f "${regr_list_dir}/$2" ]]
+      then
+        echo "Error: No filelist $2 under run/${regr_list_dir}, please check whether the regression list exist"
+        exit
+      fi
+      echo "kick off regression in ${regr_list_dir} with regression list: $2"
+      shift 2
+      ;;
+    -regress_all)
+      echo "kick off all regressions ..."
+      launch_all_regress='yes'
+      shift 1
+      ;;
+    -alllist)
+      alllist='yes'
+      shift 1
+      ;;
+    -verdi)
+      launch_verdi='yes'
+      shift 1
+      ;;
+     -verdikdb)
+      launch_verdikdb='yes'
+      shift 1
+      ;;
+     -eclipse)
+      launch_verdiswhw='yes'
+      shift 1
+      ;;
+    -dump)
+      regress_dump_wave=1
+      shift 1
+      ;;
+    -nodump)
+      dump_wave=0
+      shift 1
+      ;;
+    -notarmac)
+      tarmac='no'
+      shift 1
+      ;;
+    -cmp)
+      only_build='yes'
+      shift 1
+      ;;
+    -nocmp)
+      no_compile=1
+      shift 1
+      ;;
+    -vmgr)
+      regrmode='vmgr'
+      shift 1
+      ;;
+    -cov)
+      ccov=1
+      shift 1
+      ;;
+    -verb | -verbosity)
+      verbosity=$2
+      shift 2
+      ;;
+    -ana_cov | -ac)
+      load_coverage='yes'
+      regr_dir=$2
+      if [[ ! -d "$2/cov.vdb" ]]
+      then
+        echo "Error: No coverage database under $2, please check ..."
+        exit
+      fi
+      echo "Load coverage with database $2/cov.vdb"
+      shift 2
+      ;;
+    -to | -timeout)
+      timeout_hour=$2
+      shift 2
+      ;;
+    -clean | --clean)
+      echo "clean tmp files ..."
+      make clean
+      exit
+      ;;
+    -clean_all | --clean_all)
+      echo "clean all tmp files include ouput results..."
+      make clean_all
+      exit
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if [[ $regrmode == "vmgr" ]]
+then
+    seed=$BRUN_SV_SEED
+    dump_wave=$BRUN_WAVEFORM
+fi 
+
+if [ $launch_verdi == "yes" ]
+then
+  echo -e "\e[1;42mstart to lauch verdi and compile rtl ...\e[0m"
+  #make verdi FUNC_MODE=$func_mode DEFINES=$defines SIM_MODE=$sim_mode DEFINES=$defines_cur &
+  make verdi FUNC_MODE=$func_mode DEFINES=$defines SIM_MODE=$sim_mode FREQ=$freq MIXSIM=$mixsim 
+  exit
+fi
+
+if [ $launch_verdikdb == "yes" ]
+then
+  echo -e "\e[1;42mstart to load kdb and fsdb ...\e[0m"
+  make verdikdb SVTEST=$testname CTEST=$ctestname SEED=$seed FUNC_MODE=$func_mode BOOT_MODE=$boot_mode SIM_MODE=$sim_mode CORNER=$corner DEFINES=$defines FREQ=$freq UPF=$upf  VBAT=$vbat MIXSIM=$mixsim PJ=$product PROCESS=$process 
+  exit
+fi
+
+if [ $launch_verdiswhw == "yes" ]
+then
+  echo -e "\e[1;42mstart to load eclipse ...\e[0m"
+  make verdiswhw SVTEST=$testname CTEST=$ctestname SEED=$seed FUNC_MODE=$func_mode BOOT_MODE=$boot_mode SIM_MODE=$sim_mode CORNER=$corner DEFINES=$defines FREQ=$freq UPF=$upf  VBAT=$vbat MIXSIM=$mixsim PJ=$product PROCESS=$process 
+  exit
+fi
+
+
+if [ $load_coverage == "yes" ]
+then
+  ${VERDI_HOME}/bin/verdi -cov -covdir $regr_dir/cov.vdb &
+  exit
+fi
+
+regr_list_name=${regr_list%.*}
+if [ $alllist == "yes" ]
+then
+regress_dir=$regress_all_dir_r/regress_${regr_list_name}_`date +%Y%m%d_%H%M%S`
+fi
+
+if [[  ($sim_mode == "gate" &&  $alllist == "no" ) ]]
+then
+regress_dir=regress_${regr_list_name}_${corner}_`date +%Y%m%d_%H%M%S`
+fi
+
+if [[  ($sim_mode == "rtl" &&  $alllist == "no" ) ]]
+then
+regress_dir=regress_${regr_list_name}_`date +%Y%m%d_%H%M%S`
+fi
+
+regress_funcmode=""
+regress_defines=""
+case_num=0
+total_sim_num=0
+
+buildFileList(){
+  regfile=$1
+  int=0
+  mkdir $regress_dir
+  cp ${regr_list_dir}/$regfile $regress_dir/$regfile
+  svtestname=(`awk '/^[a-zA-z]/{print $1}' $regress_dir/$regfile`)
+  ctestname=(`awk '/^[a-zA-z]/{print $2}' $regress_dir/$regfile`)
+  funcmode=(`awk '/^[a-zA-z]/{print $3}' $regress_dir/$regfile`)
+  defines=(`awk '/^[a-zA-z]/{print $4}' $regress_dir/$regfile`)
+  bootmodes=(`awk '/^[a-zA-z]/{print $5}' $regress_dir/$regfile`)
+  repeats=(`awk '/^[a-zA-z]/{print $6}' $regress_dir/$regfile`)
+  case_num=${#svtestname[*]}
+  funcmode_cur="${funcmode[0]}"
+  defines_cur="${defines[0]}"
+  #build first config
+  echo "int: $int, make build FUNC_MODE=$funcmode_cur DEFINES=$defines_cur CORNER=$corner SIM_MODE=$sim_mode CCOV=$ccov TESTLIST=$regfile REGRESS_DIR=$regress_dir UPF=$upf MIXSIM=$mixsim"
+  make build FUNC_MODE=$funcmode_cur DEFINES=$defines_cur CORNER=$corner SIM_MODE=$sim_mode REGRESS=1 CCOV=$ccov FREQ=$freq TESTLIST=$regfile REGRESS_DIR=$regress_dir UPF=$upf VBAT=$vbat MIXSIM=$mixsim PJ=$product PROCESS=$process 
+  
+  while(( $int<$case_num ))
+  do
+    if [[ ! ("${funcmode[$int]}" == "$funcmode_cur" &&  "${defines[$int]}" == "$defines_cur") ]] 
+    then
+      funcmode_cur="${funcmode[$int]}"
+      defines_cur="${defines[$int]}"
+      echo "int: $int, make build FUNC_MODE=$funcmode_cur DEFINES=$defines_cur CORNER=$corner SIM_MODE=$sim_mode CCOV=$ccov TESTLIST=$regfile REGRESS_DIR=$regress_dir UPF=$upf MIXSIM=$mixsim"
+      make build FUNC_MODE=$funcmode_cur DEFINES=$defines_cur CORNER=$corner SIM_MODE=$sim_mode REGRESS=1 CCOV=$ccov  FREQ=$freq TESTLIST=$regfile REGRESS_DIR=$regress_dir UPF=$upf  VBAT=$vbat MIXSIM=$mixsim PJ=$product  PROCESS=$process 
+    fi 
+    repeat_cur=${repeats[$int]}
+    index=0
+    #echo "repeat current: $repeat_cur, index: $index"
+    while (( $index<$repeat_cur ))
+    do
+      echo "${svtestname[$int]} ${ctestname[$int]} ${funcmode[$int]} ${defines[$int]} ${bootmodes[$int]}" >> $regress_dir/regress.list
+      let "index++"
+      let "total_sim_num++"
+      #echo "repeat current: $repeat_cur, index: $index"
+    done
+    let "int++"
+  done
+}
+
+#monitor regress result
+monitorRegress(){
+  #sleep 120s
+  echo "monitor Regress start ..."
+  int=1
+  running_cnt=0
+  done_cnt=0
+  pass_cnt=0
+  fail_cnt=0
+  while(( $done_cnt<$total_sim_num ))
+  do
+    sleep 60s
+    if [[ ! -d $regress_dir ]]
+    then
+        exit
+    fi
+    running_cnt=`find $regress_dir -name "running" | wc -l`
+    done_cnt=`find $regress_dir -name "done" | wc -l`
+    pass_cnt=`find $regress_dir -name "pass" | wc -l`
+    fail_cnt=`find $regress_dir -name "fail" | wc -l`
+    find $regress_dir -name "running" > $regress_dir/running.log
+    find $regress_dir -name "done" > $regress_dir/done.log
+    find $regress_dir -name "pass" > $regress_dir/pass.log
+    find $regress_dir -name "fail" > $regress_dir/fail.log
+    sed -i 's/^/Failed: /g' $regress_dir/fail.log
+    sed -i 's/fail$/run.log/g' $regress_dir/fail.log
+    cat  $regress_dir/fail.log
+    #echo ">>>regression run $int minutes, total: $total_sim_num, done: $done_cnt, passed: $pass_cnt, failed: $fail_cnt, "
+    echo -e ">>>$regress_dir run $int minutes, total: $total_sim_num, \e[1;32mpassed: $pass_cnt\e[0m, \e[1;31mfailed: $fail_cnt\e[0m, \e[1;34mrunning: $running_cnt\e[0m"
+    timeout_minute=`expr $timeout_hour \* 60`
+    #echo ">>>>>>>timeout minute: $timeout_minute"
+    if [ $int -gt $timeout_minute ] 
+    then
+      echo "------------timeout with $int minutes($timeout_hour hours)---------------"
+      `ps -u `whoami` | grep simv | awk '{print $1}' |xargs kill -9`
+      break
+    fi
+    let "int++"
+  done
+  echo "----------------------------------------------------------------"
+  if [ $pass_cnt -eq $total_sim_num ]
+  then
+    echo -e "\e[1;42m-----------------------REGRESSION PASSED------------------------\e[0m"
+    echo "${regr_list_name} REGRESSION PASSED" > $regress_dir/result.log
+  else
+    echo -e "\e[1;41m-----------------------REGRESSION FAILED------------------------\e[0m"
+    echo "${regr_list_name} REGRESSION FAILED" > $regress_dir/result.log
+  fi
+  echo "total: $total_sim_num, passed: $pass_cnt, failed: $fail_cnt" >> $regress_dir/result.log
+  echo "----------------------------------------------------------------"
+}
+
+regrlist_idx=0
+regrlist_num=0
+regress_all_dir=regress_all_`date +%Y%m%d`
+regress_all_dir_r=$regress_all_dir;
+
+if [ $launch_all_regress == "yes" ]
+then
+  echo "start to lauch all regressions ..."
+  mkdir $regress_all_dir_r
+  regrlist_name=(`awk '/^[a-zA-z]/{print $1}' ${regr_list_dir}/regress_all.list`)
+  regrlist_num=${#regrlist_name[*]}
+  while(( $regrlist_idx<$regrlist_num ))
+  do
+    #./rune -p $product -regress ${regrlist_name[$regrlist_idx]} -alllist
+    regress_dir=$regress_all_dir_r/regress_${regrlist_name[$regrlist_idx]}_`date +%Y%m%d_%H%M%S`
+    total_sim_num=0;
+    buildFileList ${regrlist_name[$regrlist_idx]}
+    regr_list=${regrlist_name[$regrlist_idx]}
+    regr_list_name=${regr_list%.*}
+    monitorRegress &
+    echo "RUN regression: TESTLIST=$regr_list, SIM_MODE=$sim_mode  CORNER=$corner REGRESS_DIR=$regress_dir DUMP=$regress_dump_wave UPF=$upf MIXSIM=$mixsim"
+    make regress TESTLIST=regress.list SIM_MODE=$sim_mode  CORNER=$corner REGRESS=1 REGRESS_DIR=$regress_dir DUMP=$regress_dump_wave FREQ=$freq UPF=$upf  VBAT=$vbat MIXSIM=$mixsim PJ=$product  PROCESS=$process 
+    wait
+
+    let "regrlist_idx++"
+    cat $regress_all_dir_r/regress_*/result.log > $regress_all_dir_r/regress_all.log
+  done
+  cat $regress_all_dir_r/regress_*/result.log
+  exit
+fi
+
+
+if [[ $regression == "yes" ]]
+then
+  buildFileList $regr_list
+  monitorRegress &
+  echo "RUN regression: TESTLIST=$regr_list, SIM_MODE=$sim_mode  CORNER=$corner REGRESS_DIR=$regress_dir DUMP=$regress_dump_wave UPF=$upf MIXSIM=$mixsim"
+  make regress TESTLIST=regress.list SIM_MODE=$sim_mode  CORNER=$corner REGRESS=1 REGRESS_DIR=$regress_dir DUMP=$regress_dump_wave FREQ=$freq UPF=$upf  VBAT=$vbat MIXSIM=$mixsim PJ=$product PROCESS=$process  
+  wait
+  find /var/spool/at -user $USER -exec /bin/rm -rf {} +
+  exit
+fi
+
+
+if [[ $only_build == "yes" ]]
+then
+    echo -e "\e[1;42mmake build FUNC_MODE=$func_mode DEFINES=$defines BOOT_MODE=$boot_mode CORNER=$corner SIM_MODE=$sim_mode CCOV=$ccov FREQ=$freq UPF=$upf VBAT=$vbat MIXSIM=$mixsim PJ=$product \e[0m"
+    make build FUNC_MODE=$func_mode DEFINES=$defines BOOT_MODE=$boot_mode CORNER=$corner SIM_MODE=$sim_mode TARMAC=$tarmac CCOV=$ccov FREQ=$freq UPF=$upf VBAT=$vbat MIXSIM=$mixsim PJ=$product  
+    exit
+fi
+
+echo -e "\e[1;42mmake $testname CTEST=$ctestname SEED=$seed FUNC_MODE=$func_mode BOOT_MODE=$boot_mode CCOV=$ccov SIM_MODE=$sim_mode CORNER=$corner DEFINES=$defines NOCMP=$no_compile DUMP=$dump_wave VERBOSITY=$verbosity FREQ=$freq UPF=$upf MIXSIM=$mixsim PJ=$product PROCESS=$process  CONLY=$conly\e[0m"
+make $testname CTEST=$ctestname SEED=$seed FUNC_MODE=$func_mode BOOT_MODE=$boot_mode CCOV=$ccov SIM_MODE=$sim_mode CORNER=$corner DEFINES=$defines NOCMP=$no_compile DUMP=$dump_wave VERBOSITY=$verbosity FREQ=$freq UPF=$upf  VBAT=$vbat MIXSIM=$mixsim PJ=$product PROCESS=$process  CONLY=$conly 
+
+
+#check make result
+if [ $? -ne 0 ]
+then
+    echo -e "\e[1;31mFatal: Make failure \e[0m"
+    exit 1    
+fi
+
