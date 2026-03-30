@@ -28,5 +28,6 @@ int panpu_qspi_init(void);
 int panpu_qspi_probe(void);
 bool panpu_qspi_is_ready(void);
 const panpu_qspi_diag_t *panpu_qspi_diag_get(void);
+uint32_t panpu_qspi_trace_get(void);
 
 #endif /* PANPU_QSPI_H */
