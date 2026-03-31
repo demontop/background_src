@@ -17,9 +17,26 @@
 #define CDNS_QSPI_EXAMPLE_BASE_ADDR PANPU_QSPI_SIM_CONTROLLER_BASE
 #endif
 
+#ifndef PANPU_QSPI_XIP_BASE_ADDR
+#define PANPU_QSPI_XIP_BASE_ADDR 0x10000000UL
+#endif
+
+#ifndef PANPU_QSPI_XIP_SAMPLE_WORDS
+#define PANPU_QSPI_XIP_SAMPLE_WORDS 2U
+#endif
+
+#ifdef VECT_TAB_FLASH
+#define PANPU_QSPI_EXAMPLE_FLASH_BOOT 1U
+#else
+#define PANPU_QSPI_EXAMPLE_FLASH_BOOT 0U
+#endif
+
 #define PANPU_QSPI_CONTROLLER_BASE CDNS_QSPI_EXAMPLE_BASE_ADDR
 #define PANPU_QSPI_ENABLE_CLOCK_INIT 0U
 #define PANPU_QSPI_CAPTURE_MODULE_ID 0U
+
+#define CDNS_QSPI_EXAMPLE_ERR_FLASH_VTOR  0x31U
+#define CDNS_QSPI_EXAMPLE_ERR_FLASH_RESET 0x32U
 
 void SystemInit(void) {}
 
@@ -53,7 +70,31 @@ void UsageFault_Handler(void) { CDNS_QSPI_ExampleFaultCapture(0xE4U); }
 
 void ADC1_IRQHandler(void) { CDNS_QSPI_ExampleFaultCapture(0xA1U); }
 
-int CDNS_QSPI_ExampleRun(void) { return panpu_qspi_probe(); }
+static int CDNS_QSPI_ExampleRunFlash(void) {
+  const uint32_t vtor = SCB->VTOR;
+  volatile uint32_t config;
+
+  print_test("f0\n");
+
+  if (vtor != PANPU_QSPI_XIP_BASE_ADDR) {
+    return CDNS_QSPI_EXAMPLE_ERR_FLASH_VTOR;
+  }
+
+  print_test("f1\n");
+  config = *(volatile uint32_t *)(CDNS_QSPI_EXAMPLE_BASE_ADDR + 0x00U);
+  print_test("f2\n");
+  (void)config;
+  print_test("fp\n");
+  return 0;
+}
+
+int CDNS_QSPI_ExampleRun(void) {
+#if (PANPU_QSPI_EXAMPLE_FLASH_BOOT != 0U)
+  return CDNS_QSPI_ExampleRunFlash();
+#else
+  return panpu_qspi_probe();
+#endif
+}
 
 int main(void) {
   u16 err_cnt;

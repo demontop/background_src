@@ -353,7 +353,7 @@ PANPU_QSPI_INCLUDE_FLAGS := \
 	-I ${GCCDIR}/include
 PANPU_RTOS_CTEST_DEPS   := \
 	${PANPU_RTOS_CTEST_SRC} \
-	${PANPU_QSPI_COMPAT_DIR}/core_cmInstr.h \
+	${GCCDIR}/include/core_cmInstr.h \
 	${GCCDIR}/include/cdns_qspi.c \
 	${GCCDIR}/include/cdns_qspi.h \
 	${GCCDIR}/panpu_rtos/app/main.c \
