@@ -3,7 +3,11 @@
  * main() lives in panpu_rtos/app/main.c.
  */
 
+#ifdef VECT_TAB_FLASH
+#define PANPU_ENABLE_ITM_TRACE 1U
+#else
 #define PANPU_ENABLE_ITM_TRACE 0U
+#endif
 #define PANPU_ENABLE_ICACHE 0U
 #define PANPU_ENABLE_DCACHE 0U
 #define PANPU_ENABLE_DWT_TIMER 0U
@@ -15,6 +19,14 @@
 #define PANPU_QSPI_CONTROLLER_BASE PANPU_QSPI_SIM_CONTROLLER_BASE
 #define PANPU_QSPI_ENABLE_CLOCK_INIT 0U
 #define PANPU_QSPI_CAPTURE_MODULE_ID 0U
+
+#ifdef VECT_TAB_FLASH
+#define PANPU_QSPI_SKIP_BOARD_INIT 1U
+#define PANPU_QSPI_FLASH_BOOT_VALIDATE_ONLY 1U
+#else
+#define PANPU_QSPI_SKIP_BOARD_INIT 0U
+#define PANPU_QSPI_FLASH_BOOT_VALIDATE_ONLY 0U
+#endif
 
 #include "../../panpu_rtos/third_party/FreeRTOS/list.c"
 #include "../../panpu_rtos/third_party/FreeRTOS/tasks.c"

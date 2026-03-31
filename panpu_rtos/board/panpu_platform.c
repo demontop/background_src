@@ -26,6 +26,10 @@ static uint64_t g_panpu_dwt_wrap_cycles = 0ULL;
 
 void panpu_qspi_board_init(void) __attribute__((weak));
 
+#ifndef PANPU_QSPI_SKIP_BOARD_INIT
+#define PANPU_QSPI_SKIP_BOARD_INIT 0U
+#endif
+
 static void panpu_platform_lowlevel_init(void) {
 #if defined(__FPU_USED) && (__FPU_PRESENT == 1U) && (__FPU_USED == 1U)
   SCB->CPACR |= ((3UL << 20U) | (3UL << 22U));
@@ -138,9 +142,13 @@ void SystemCoreClockUpdate(void) {
 }
 
 __attribute__((weak)) void panpu_platform_board_init(void) {
+#if (PANPU_QSPI_SKIP_BOARD_INIT != 0U)
+  return;
+#else
   if (panpu_qspi_board_init != 0) {
     panpu_qspi_board_init();
   }
+#endif
 }
 
 void panpu_platform_init(void) {

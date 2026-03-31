@@ -11,6 +11,10 @@
 #define PANPU_BRINGUP_TASK_PRIO  (tskIDLE_PRIORITY + 1U)
 #define PANPU_BRINGUP_TASK_STACK 128U
 
+#ifndef PANPU_QSPI_FLASH_BOOT_VALIDATE_ONLY
+#define PANPU_QSPI_FLASH_BOOT_VALIDATE_ONLY 0U
+#endif
+
 #ifndef PANPU_BRINGUP_DEMO_HEARTBEAT_LIMIT
 #define PANPU_BRINGUP_DEMO_HEARTBEAT_LIMIT 2U
 #endif
@@ -56,7 +60,11 @@ static void panpu_bringup_demo_task(void *arg) {
 #endif
 
   panpu_diag_putc('Q');
+#if (PANPU_QSPI_FLASH_BOOT_VALIDATE_ONLY != 0U)
+  qspi_rc = panpu_qspi_flash_boot_validate();
+#else
   qspi_rc = panpu_qspi_probe();
+#endif
   qspi_diag = panpu_qspi_diag_get();
   if (qspi_rc != PANPU_QSPI_OK) {
     panpu_diag_putc('X');

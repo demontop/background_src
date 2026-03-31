@@ -34,6 +34,10 @@
 #define PANPU_QSPI_CAPTURE_MODULE_ID    1U
 #endif
 
+#ifndef PANPU_QSPI_XIP_BASE_ADDR
+#define PANPU_QSPI_XIP_BASE_ADDR        0x10000000UL
+#endif
+
 static CDNS_QSPI_TypeDef *const g_panpu_qspi_dev =
     (CDNS_QSPI_TypeDef *)PANPU_QSPI_CONTROLLER_BASE;
 static panpu_qspi_diag_t g_panpu_qspi_diag;
@@ -366,6 +370,27 @@ int panpu_qspi_probe(void) {
   g_panpu_qspi_diag.probe_rc = (uint32_t)rc;
   panpu_qspi_trace_set(0x29U);
   return rc;
+}
+
+int panpu_qspi_flash_boot_validate(void) {
+  panpu_qspi_trace_set(0x60U);
+  panpu_qspi_diag_reset();
+  panpu_qspi_stage(0x30U);
+
+  if (SCB->VTOR != PANPU_QSPI_XIP_BASE_ADDR) {
+    g_panpu_qspi_diag.probe_rc = PANPU_QSPI_ERR_FLASH_VTOR;
+    panpu_qspi_trace_set(0x61U);
+    return PANPU_QSPI_ERR_FLASH_VTOR;
+  }
+
+  panpu_qspi_trace_set(0x62U);
+  g_panpu_qspi_diag.config = g_panpu_qspi_dev->CONFIG;
+  g_panpu_qspi_diag.init_rc = PANPU_QSPI_OK;
+  g_panpu_qspi_diag.probe_rc = PANPU_QSPI_OK;
+  g_panpu_qspi_ready = true;
+  panpu_qspi_stage(0x31U);
+  panpu_qspi_trace_set(0x63U);
+  return PANPU_QSPI_OK;
 }
 
 bool panpu_qspi_is_ready(void) { return g_panpu_qspi_ready; }

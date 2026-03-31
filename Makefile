@@ -368,6 +368,12 @@ PANPU_RTOS_CTEST_DEPS   := \
 	${GCCDIR}/panpu_rtos/config/FreeRTOSConfig.h
 PANPU_RTOS_SYSTICK_OBJECT := panpu_rtos_systick_hal.o
 PANPU_RTOS_SYSTICK_SRC    := ${GCCDIR}/include/systick_lib.c
+PANPU_RTOS_CTEST_CPUFLAGS := $(CPUFLAGS)
+ifeq (${BOOT_MODE}, flash)
+PANPU_RTOS_CTEST_CPUFLAGS := -mthumb -mcpu=cortex-m7 -mfpu=vfpv4-d16 -mfloat-abi=hard \
+	-Os -ffunction-sections -fdata-sections -fomit-frame-pointer \
+	-fno-unroll-loops -fmerge-constants -fno-common
+endif
 PANPU_RTOS_INCLUDE_FLAGS := \
 	-I ${PANPU_QSPI_COMPAT_DIR} \
 	-I ${GCCDIR}/include \
@@ -559,7 +565,7 @@ help:
 	@echo "goto ltrun"
 ${PANPU_RTOS_CTEST_OBJECT}: ${PANPU_RTOS_CTEST_DEPS}
 	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
-	 $(CC) -c $(CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_RTOS_INCLUDE_FLAGS}
+	 $(CC) -c $(PANPU_RTOS_CTEST_CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_RTOS_INCLUDE_FLAGS}
 
 ${PANPU_RTOS_SYSTICK_OBJECT}: ${PANPU_RTOS_SYSTICK_SRC}
 	 @echo  -e "\e[1;44mPrepare $@ \e[0m"

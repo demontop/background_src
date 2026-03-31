@@ -11,6 +11,7 @@
 #define PANPU_QSPI_ERR_INVALID_ID      4
 #define PANPU_QSPI_ERR_READ_STATUS     5
 #define PANPU_QSPI_ERR_READ_SAMPLE     6
+#define PANPU_QSPI_ERR_FLASH_VTOR      7
 
 typedef struct {
   uint32_t step;
@@ -26,6 +27,7 @@ typedef struct {
 void panpu_qspi_board_init(void);
 int panpu_qspi_init(void);
 int panpu_qspi_probe(void);
+int panpu_qspi_flash_boot_validate(void);
 bool panpu_qspi_is_ready(void);
 const panpu_qspi_diag_t *panpu_qspi_diag_get(void);
 uint32_t panpu_qspi_trace_get(void);
