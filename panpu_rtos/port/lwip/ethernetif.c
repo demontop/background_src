@@ -44,9 +44,13 @@ static void low_level_init(struct netif *netif) {
   g_panpu_ethif.hw_ready =
       (panpu_eth_driver_init(&g_panpu_ethif.driver, &init_cfg) == 0);
   if (g_panpu_ethif.hw_ready) {
-    (void)panpu_eth_driver_start(&g_panpu_ethif.driver);
+    if (panpu_eth_driver_start(&g_panpu_ethif.driver) != 0) {
+      g_panpu_ethif.hw_ready = false;
+    }
   } else {
+#if (PANPU_ENABLE_LOG_PRINT != 0U)
     printf("ETH board hooks are not implemented yet, netif stays down.\r\n");
+#endif
   }
 
   if (!g_panpu_arp_timer_started) {
@@ -162,8 +166,10 @@ void ethernet_link_check_state(struct netif *netif) {
     netif_set_link_up(netif);
     netif_set_up(netif);
     ethernetif->link_up = true;
+#if (PANPU_ENABLE_LOG_PRINT != 0U)
     printf("Ethernet link up: %s\r\n",
            panpu_eth_link_state_name(link_state));
+#endif
     return;
   }
 
@@ -171,6 +177,8 @@ void ethernet_link_check_state(struct netif *netif) {
     netif_set_link_down(netif);
     netif_set_down(netif);
     ethernetif->link_up = false;
+#if (PANPU_ENABLE_LOG_PRINT != 0U)
     printf("Ethernet link down.\r\n");
+#endif
   }
 }

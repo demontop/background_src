@@ -346,6 +346,9 @@ PANPU_RTOS_ALIAS_CTEST  := panpu_rtos_bringup
 PANPU_RTOS_TEST_CTEST   := panpu_rtos_bringup_test
 PANPU_RTOS_CTEST_OBJECT := panpu_rtos_bringup_entry.o
 PANPU_RTOS_CTEST_SRC    := ${GCCDIR}/ctest/SYSTEM/panpu_rtos_bringup_test.c
+PANPU_RTOS_LWIP_TEST_CTEST := panpu_rtos_lwip
+PANPU_RTOS_LWIP_CTEST_OBJECT := panpu_rtos_lwip_entry.o
+PANPU_RTOS_LWIP_CTEST_SRC := ${GCCDIR}/ctest/SYSTEM/panpu_rtos_lwip.c
 PANPU_QSPI_COMPAT_DIR   := ${GCCDIR}/ctest/SYSTEM/qspi_rtos_compat
 PANPU_QSPI_CTEST_OBJECTS := cdns_qspi_example.o panpu_qspi.o
 PANPU_QSPI_INCLUDE_FLAGS := \
@@ -366,6 +369,40 @@ PANPU_RTOS_CTEST_DEPS   := \
 	${GCCDIR}/panpu_rtos/board/panpu_qspi.c \
 	${GCCDIR}/panpu_rtos/board/panpu_qspi.h \
 	${GCCDIR}/panpu_rtos/config/FreeRTOSConfig.h
+PANPU_RTOS_LWIP_CTEST_DEPS := \
+	${PANPU_RTOS_LWIP_CTEST_SRC} \
+	${GCCDIR}/include/core_cmInstr.h \
+	${GCCDIR}/include/cdns_qspi.c \
+	${GCCDIR}/include/cdns_qspi.h \
+	${GCCDIR}/panpu_rtos/app/main_lwip.c \
+	${GCCDIR}/panpu_rtos/app/panpu_lwip_demo.c \
+	${GCCDIR}/panpu_rtos/app/panpu_lwip_demo.h \
+	${GCCDIR}/panpu_rtos/board/panpu_diag.h \
+	${GCCDIR}/panpu_rtos/board/panpu_eth_driver.c \
+	${GCCDIR}/panpu_rtos/board/panpu_eth_driver.h \
+	${GCCDIR}/panpu_rtos/board/panpu_eth_eqos.c \
+	${GCCDIR}/panpu_rtos/board/panpu_eth_eqos.h \
+	${GCCDIR}/panpu_rtos/board/panpu_interrupts.c \
+	${GCCDIR}/panpu_rtos/board/panpu_platform.c \
+	${GCCDIR}/panpu_rtos/board/panpu_platform.h \
+	${GCCDIR}/panpu_rtos/board/panpu_qspi.c \
+	${GCCDIR}/panpu_rtos/board/panpu_qspi.h \
+	${GCCDIR}/panpu_rtos/config/FreeRTOSConfig.h \
+	${GCCDIR}/panpu_rtos/config/lwipopts.h \
+	${GCCDIR}/panpu_rtos/config/eth_param.h \
+	${GCCDIR}/panpu_rtos/port/lwip/eth.h \
+	${GCCDIR}/panpu_rtos/port/lwip/ethernetif.c \
+	${GCCDIR}/panpu_rtos/port/lwip/sys_arch.c \
+	${GCCDIR}/panpu_rtos/port/lwip/sys_arch.h \
+	${GCCDIR}/panpu_rtos/third_party/FreeRTOS/list.c \
+	${GCCDIR}/panpu_rtos/third_party/FreeRTOS/tasks.c \
+	${GCCDIR}/panpu_rtos/third_party/FreeRTOS/queue.c \
+	${GCCDIR}/panpu_rtos/third_party/FreeRTOS/portable/GCC/ARM_CM7/r0p1/port.c \
+	${GCCDIR}/panpu_rtos/third_party/FreeRTOS/portable/MemMang/heap_4.c \
+	$(wildcard ${GCCDIR}/panpu_rtos/third_party/LwIP/api/*.c) \
+	$(wildcard ${GCCDIR}/panpu_rtos/third_party/LwIP/core/*.c) \
+	$(wildcard ${GCCDIR}/panpu_rtos/third_party/LwIP/core/ipv4/*.c) \
+	$(wildcard ${GCCDIR}/panpu_rtos/third_party/LwIP/netif/*.c)
 PANPU_RTOS_SYSTICK_OBJECT := panpu_rtos_systick_hal.o
 PANPU_RTOS_SYSTICK_SRC    := ${GCCDIR}/include/systick_lib.c
 PANPU_RTOS_CTEST_CPUFLAGS := $(CPUFLAGS)
@@ -389,6 +426,9 @@ PANPU_RTOS_INCLUDE_FLAGS := \
 ifneq ($(filter ${CTEST},${PANPU_RTOS_ALIAS_CTEST} ${PANPU_RTOS_TEST_CTEST}),)
 CORE_OBJECT := sys.o uvm_test_lib.o ${PANPU_RTOS_SYSTICK_OBJECT}
 CTEST_OBJECT := ${PANPU_RTOS_CTEST_OBJECT}
+else ifneq ($(filter ${CTEST},${PANPU_RTOS_LWIP_TEST_CTEST}),)
+CORE_OBJECT := sys.o uvm_test_lib.o ${PANPU_RTOS_SYSTICK_OBJECT}
+CTEST_OBJECT := ${PANPU_RTOS_LWIP_CTEST_OBJECT}
 else
 CTEST_OBJECT := ${CTEST}.o
 endif
@@ -564,6 +604,10 @@ cleanrtl:
 help:
 	@echo "goto ltrun"
 ${PANPU_RTOS_CTEST_OBJECT}: ${PANPU_RTOS_CTEST_DEPS}
+	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
+	 $(CC) -c $(PANPU_RTOS_CTEST_CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_RTOS_INCLUDE_FLAGS}
+
+${PANPU_RTOS_LWIP_CTEST_OBJECT}: ${PANPU_RTOS_LWIP_CTEST_DEPS}
 	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
 	 $(CC) -c $(PANPU_RTOS_CTEST_CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_RTOS_INCLUDE_FLAGS}
 

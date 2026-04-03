@@ -57,39 +57,59 @@
 
 /* MEM_SIZE: the size of the heap memory. If the application will send
 a lot of data that needs to be copied, this should be set high. */
+#ifndef MEM_SIZE
 #define MEM_SIZE                (25*1024)
+#endif
 
 /* MEMP_NUM_PBUF: the number of memp struct pbufs. If the application
    sends a lot of data out of ROM (or other static memory), this
    should be set high. */
+#ifndef MEMP_NUM_PBUF
 #define MEMP_NUM_PBUF           25
+#endif
 /* MEMP_NUM_UDP_PCB: the number of UDP protocol control blocks. One
    per active UDP "connection". */
+#ifndef MEMP_NUM_UDP_PCB
 #define MEMP_NUM_UDP_PCB        4
+#endif
 /* MEMP_NUM_TCP_PCB: the number of simulatenously active TCP
    connections. */
+#ifndef MEMP_NUM_TCP_PCB
 #define MEMP_NUM_TCP_PCB        6
+#endif
 /* MEMP_NUM_TCP_PCB_LISTEN: the number of listening TCP
    connections. */
+#ifndef MEMP_NUM_TCP_PCB_LISTEN
 #define MEMP_NUM_TCP_PCB_LISTEN 6
+#endif
 /* MEMP_NUM_TCP_SEG: the number of simultaneously queued TCP
    segments. */
+#ifndef MEMP_NUM_TCP_SEG
 #define MEMP_NUM_TCP_SEG        120
+#endif
 /* MEMP_NUM_SYS_TIMEOUT: the number of simulateously active
    timeouts. */
+#ifndef MEMP_NUM_SYS_TIMEOUT
 #define MEMP_NUM_SYS_TIMEOUT    6
+#endif
 
 //#define LWIP_RAM_HEAP_POINTER    (0x30044000)
 
 /* ---------- Pbuf options ---------- */
 /* PBUF_POOL_SIZE: the number of buffers in the pbuf pool. */
+#ifndef PBUF_POOL_SIZE
 #define PBUF_POOL_SIZE          30
+#endif
 /* PBUF_POOL_BUFSIZE: the size of each pbuf in the pbuf pool. */
+#ifndef PBUF_POOL_BUFSIZE
 #define PBUF_POOL_BUFSIZE       LWIP_MEM_ALIGN_SIZE(TCP_MSS+40+PBUF_LINK_ENCAPSULATION_HLEN+PBUF_LINK_HLEN)
+#endif
 
 
 /* ---------- TCP options ---------- */
+#ifndef LWIP_TCP
 #define LWIP_TCP                1
+#endif
 #define TCP_TTL                 255
 
 /* Controls if TCP should queue segments that arrive out of
@@ -111,13 +131,21 @@ a lot of data that needs to be copied, this should be set high. */
 #define TCP_WND                 (14*TCP_MSS)
 
 /* ---------- DNS options ---------- */
-#define LWIP_DNS                       1
-#define LWIP_IPV4                       1
+#ifndef LWIP_DNS
+#define LWIP_DNS                 1
+#endif
+#ifndef LWIP_IPV4
+#define LWIP_IPV4                1
+#endif
 
 /* ---------- IGMP options ---------- */
-#define LWIP_IGMP    									 	1
+#ifndef LWIP_IGMP
+#define LWIP_IGMP                1
+#endif
 /* ---------- ICMP options ---------- */
-#define LWIP_ICMP                       1
+#ifndef LWIP_ICMP
+#define LWIP_ICMP                1
+#endif
 
 #ifndef DNS_SERVER_ADDRESS
 //#define DNS_SERVER_ADDRESS(ipaddr)        (ip4_addr_set_u32(ipaddr, ipaddr_addr("208.67.222.222"))) /* resolver1.opendns.com */
@@ -134,23 +162,33 @@ a lot of data that needs to be copied, this should be set high. */
 /* Define LWIP_DHCP to 1 if you want DHCP configuration of
    interfaces. DHCP is not implemented in lwIP 0.5.1, however, so
    turning this on does currently not work. */
+#ifndef LWIP_DHCP
 #define LWIP_DHCP               0
+#endif
 
 
 /* ---------- UDP options ---------- */
+#ifndef LWIP_UDP
 #define LWIP_UDP                1
+#endif
 #define UDP_TTL                 255
 
 
 /* ---------- Statistics options ---------- */
-#define LWIP_STATS 0
-#define LWIP_PROVIDE_ERRNO 1
+#ifndef LWIP_STATS
+#define LWIP_STATS              0
+#endif
+#ifndef LWIP_PROVIDE_ERRNO
+#define LWIP_PROVIDE_ERRNO      1
+#endif
 
 /* ---------- link callback options ---------- */
 /* LWIP_NETIF_LINK_CALLBACK==1: Support a callback function from an interface
  * whenever the link changes (i.e., link down)
  */
+#ifndef LWIP_NETIF_LINK_CALLBACK
 #define LWIP_NETIF_LINK_CALLBACK        0
+#endif
 /*
    --------------------------------------
    ---------- Checksum options ----------
@@ -202,7 +240,9 @@ a lot of data that needs to be copied, this should be set high. */
 /**
  * LWIP_NETCONN==1: Enable Netconn API (require to use api_lib.c)
  */
+#ifndef LWIP_NETCONN
 #define LWIP_NETCONN                    1
+#endif
 
 /*
    ------------------------------------
@@ -212,7 +252,9 @@ a lot of data that needs to be copied, this should be set high. */
 /**
  * LWIP_SOCKET==1: Enable Socket API (require to use sockets.c)
  */
+#ifndef LWIP_SOCKET
 #define LWIP_SOCKET                     1
+#endif
 
 /*
    ---------------------------------
@@ -221,16 +263,31 @@ a lot of data that needs to be copied, this should be set high. */
 */
 
 
+#ifndef DEFAULT_UDP_RECVMBOX_SIZE
 #define DEFAULT_UDP_RECVMBOX_SIZE       10
+#endif
+#ifndef DEFAULT_TCP_RECVMBOX_SIZE
 #define DEFAULT_TCP_RECVMBOX_SIZE       10
+#endif
+#ifndef DEFAULT_ACCEPTMBOX_SIZE
 #define DEFAULT_ACCEPTMBOX_SIZE         10
+#endif
+#ifndef DEFAULT_THREAD_STACKSIZE
 #define DEFAULT_THREAD_STACKSIZE        1024
+#endif
 
-
+#ifndef TCPIP_THREAD_NAME
 #define TCPIP_THREAD_NAME              "lwip"
+#endif
+#ifndef TCPIP_THREAD_STACKSIZE
 #define TCPIP_THREAD_STACKSIZE          512
+#endif
+#ifndef TCPIP_MBOX_SIZE
 #define TCPIP_MBOX_SIZE                 8
+#endif
+#ifndef TCPIP_THREAD_PRIO
 #define TCPIP_THREAD_PRIO               6
+#endif
 
 //#define IPERF_SERVER_THREAD_NAME            "iperf_server"
 //#define IPERF_SERVER_THREAD_STACKSIZE        1024
@@ -244,7 +301,9 @@ a lot of data that needs to be copied, this should be set high. */
    ---------- Lwip Debug options ----------
    ----------------------------------------
 */
+#ifndef LWIP_DEBUG
 #define LWIP_DEBUG                      1
+#endif
 
 #endif /* __LWIPOPTS_H__ */
 

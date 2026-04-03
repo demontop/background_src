@@ -123,6 +123,7 @@ void panpu_eth_driver_irq_handler(void) {
   panpu_eth_board_irq_handler();
 }
 
+#ifndef PANPU_ETH_EXTERNAL_BOARD_IMPL
 __attribute__((weak)) int panpu_eth_board_init(const panpu_eth_init_t *config) {
   (void)config;
   return -1;
@@ -154,3 +155,4 @@ __attribute__((weak)) int panpu_eth_board_input(uint8_t *buffer, size_t capacity
 }
 
 __attribute__((weak)) void panpu_eth_board_irq_handler(void) {}
+#endif
