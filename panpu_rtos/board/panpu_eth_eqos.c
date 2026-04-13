@@ -1,5 +1,7 @@
 #include "panpu_eth_eqos.h"
 
+#include "panpu_diag.h"
+
 #include <string.h>
 
 #ifndef PANPU_ETH_EQOS_BASE
@@ -36,6 +38,18 @@
 
 #ifndef PANPU_ETH_SW_RESET_LOOPS
 #define PANPU_ETH_SW_RESET_LOOPS 100000U
+#endif
+
+#ifndef PANPU_LWIP_EQOS_USE_SMOKE_INIT
+#define PANPU_LWIP_EQOS_USE_SMOKE_INIT 0U
+#endif
+
+#ifndef PANPU_ETH_EQOS_ENABLE_EXTENDED_DEBUG
+#define PANPU_ETH_EQOS_ENABLE_EXTENDED_DEBUG 1U
+#endif
+
+#ifndef PANPU_LWIP_VERBOSE_STAGE_CODES
+#define PANPU_LWIP_VERBOSE_STAGE_CODES 0U
 #endif
 
 #define EQOS_DMA_MODE_OFS        0x00001000U
@@ -81,6 +95,19 @@ typedef struct {
 
 static panpu_eth_eqos_state_t g_panpu_eth_eqos;
 static panpu_eth_eqos_diag_t g_panpu_eth_eqos_diag;
+
+static void panpu_eth_eqos_stage(const char *tag) {
+#if (PANPU_LWIP_VERBOSE_STAGE_CODES != 0U)
+  const char *p = tag;
+
+  while (*p != '\0') {
+    panpu_diag_putc(*p);
+    p++;
+  }
+#else
+  (void)tag;
+#endif
+}
 
 static inline void panpu_eth_eqos_diag_stage(uint32_t stage) {
   g_panpu_eth_eqos_diag.last_stage = stage;
@@ -247,8 +274,14 @@ static void panpu_eth_eqos_program_dma_lists(void) {
   panpu_eth_eqos_write(EQOS_CH_RX_LIST_LA_OFS, panpu_eth_eqos_desc_dma_low(0U, 1));
   panpu_eth_eqos_write(EQOS_CH_TX_TAIL_OFS,
                        panpu_eth_eqos_desc_dma_low(ring_len_m1, 0));
+#if (PANPU_LWIP_EQOS_USE_SMOKE_INIT == 0U)
   panpu_eth_eqos_write(EQOS_CH_RX_TAIL_OFS,
                        panpu_eth_eqos_desc_dma_low(ring_len_m1, 1));
+#endif
+}
+
+static void panpu_eth_eqos_program_channel_ctrl(void) {
+  uint32_t value;
 
   value = panpu_eth_eqos_read(EQOS_CH_CONTROL_OFS);
   value = (value & ~0x3FFFU) | 0x0040U;
@@ -264,7 +297,9 @@ static void panpu_eth_eqos_program_dma_lists(void) {
   value |= (0x01U << 16);
   panpu_eth_eqos_write(EQOS_CH_RX_CTRL_OFS, value);
 
+#if (PANPU_LWIP_EQOS_USE_SMOKE_INIT == 0U)
   panpu_eth_eqos_write(EQOS_CH_INT_EN_OFS, 0U);
+#endif
 }
 
 static void panpu_eth_eqos_program_mtl(void) {
@@ -344,6 +379,7 @@ const panpu_eth_eqos_diag_t *panpu_eth_eqos_diag_get(void) {
   return &g_panpu_eth_eqos_diag;
 }
 
+#if (PANPU_ETH_EQOS_ENABLE_EXTENDED_DEBUG != 0U)
 int panpu_eth_eqos_debug_snapshot(panpu_eth_eqos_debug_snapshot_t *snapshot) {
   uint32_t tx_sample_index;
   uint32_t rx_sample_index;
@@ -406,11 +442,14 @@ int panpu_eth_eqos_debug_snapshot(panpu_eth_eqos_debug_snapshot_t *snapshot) {
 
   return 0;
 }
+#endif
 
 int panpu_eth_board_init(const panpu_eth_init_t *config) {
   int rc;
 
+  panpu_eth_eqos_stage("G0");
   if (config == NULL) {
+    panpu_eth_eqos_stage("XG");
     panpu_eth_eqos_diag_error(-1);
     return -1;
   }
@@ -420,21 +459,32 @@ int panpu_eth_board_init(const panpu_eth_init_t *config) {
   memcpy(g_panpu_eth_eqos.mac, config->mac, sizeof(g_panpu_eth_eqos.mac));
 
   g_panpu_eth_eqos_diag.init_count++;
+  panpu_eth_eqos_stage("G1");
   rc = panpu_eth_eqos_reset();
   if (rc != 0) {
+    panpu_eth_eqos_stage("XR");
     panpu_eth_eqos_diag_error(rc);
     return rc;
   }
 
+  panpu_eth_eqos_stage("G2");
   panpu_eth_eqos_program_sysbus();
+  panpu_eth_eqos_stage("G3");
   panpu_eth_eqos_init_rings();
+  panpu_eth_eqos_stage("G4");
   panpu_eth_eqos_program_dma_lists();
+  panpu_eth_eqos_stage("G5");
+  panpu_eth_eqos_program_channel_ctrl();
+  panpu_eth_eqos_stage("G6");
   panpu_eth_eqos_program_mtl();
+  panpu_eth_eqos_stage("G7");
   panpu_eth_eqos_program_mac(config->mac);
+  panpu_eth_eqos_stage("G8");
 
   g_panpu_eth_eqos.initialized = true;
   g_panpu_eth_eqos.link_state = PANPU_ETH_LINK_STATE_DEFAULT;
   panpu_eth_eqos_diag_error(0);
+  panpu_eth_eqos_stage("G9");
   return 0;
 }
 
@@ -444,16 +494,20 @@ void panpu_eth_board_deinit(void) {
 }
 
 int panpu_eth_board_start(void) {
+  panpu_eth_eqos_stage("GA");
   if (!g_panpu_eth_eqos.initialized) {
+    panpu_eth_eqos_stage("XI");
     panpu_eth_eqos_diag_error(-3);
     return -1;
   }
 
   panpu_eth_eqos_start_dma();
+  panpu_eth_eqos_stage("GB");
   g_panpu_eth_eqos.started = true;
   g_panpu_eth_eqos.link_state = PANPU_ETH_LINK_STATE_DEFAULT;
   g_panpu_eth_eqos_diag.start_count++;
   panpu_eth_eqos_diag_error(0);
+  panpu_eth_eqos_stage("GC");
   return 0;
 }
 
@@ -480,12 +534,15 @@ int panpu_eth_board_output(const void *payload, size_t length) {
   uint32_t wait_loops;
   uint32_t frame_length;
 
+  panpu_eth_eqos_stage("O0");
   if ((payload == NULL) || (length == 0U) || !g_panpu_eth_eqos.started ||
       (length > PANPU_ETH_BUFFER_STRIDE)) {
+    panpu_eth_eqos_stage("XO");
     panpu_eth_eqos_diag_error(-4);
     return -1;
   }
 
+  panpu_eth_eqos_stage("O1");
   tx_index = g_panpu_eth_eqos.tx_index;
   desc_addr = panpu_eth_eqos_desc_cpu_addr(tx_index, 0);
   desc = (volatile uint32_t *)desc_addr;
@@ -493,10 +550,12 @@ int panpu_eth_board_output(const void *payload, size_t length) {
   while (((desc[3] & EQOS_TX_DESC_OWN) != 0U) && (wait_loops-- != 0U)) {
   }
   if ((desc[3] & EQOS_TX_DESC_OWN) != 0U) {
+    panpu_eth_eqos_stage("XW");
     panpu_eth_eqos_diag_error(-5);
     return -1;
   }
 
+  panpu_eth_eqos_stage("O2");
   buffer_addr = panpu_eth_eqos_buffer_cpu_addr(tx_index, 0);
   buffer = (volatile uint8_t *)buffer_addr;
   frame_length = (uint32_t)length;
@@ -509,22 +568,28 @@ int panpu_eth_board_output(const void *payload, size_t length) {
     memset((void *)(buffer_addr + length), 0, frame_length - length);
   }
 
+  panpu_eth_eqos_stage("O3");
   panpu_eth_eqos_write_desc(desc_addr,
                             panpu_eth_eqos_buffer_dma_low(tx_index, 0),
                             panpu_eth_eqos_desc_dma_high(), frame_length,
                             panpu_eth_eqos_tx_desc3(frame_length));
+  panpu_eth_eqos_stage("O4");
   panpu_eth_eqos_write(EQOS_CH_TX_TAIL_OFS, panpu_eth_eqos_desc_dma_low(tx_index, 0));
 
+  panpu_eth_eqos_stage("O5");
   g_panpu_eth_eqos.tx_index++;
   if (g_panpu_eth_eqos.tx_index >= PANPU_ETH_DESC_RING_SIZE) {
     g_panpu_eth_eqos.tx_index = 0U;
   }
 
   g_panpu_eth_eqos_diag.tx_submit_count++;
+#if (PANPU_ETH_EQOS_ENABLE_EXTENDED_DEBUG != 0U)
   g_panpu_eth_eqos_diag.last_tx_desc_index = tx_index;
   g_panpu_eth_eqos_diag.last_tx_length = frame_length;
   g_panpu_eth_eqos_diag.last_tx_desc3 = panpu_eth_eqos_tx_desc3(frame_length);
+#endif
   panpu_eth_eqos_diag_error(0);
+  panpu_eth_eqos_stage("O6");
   return 0;
 }
 

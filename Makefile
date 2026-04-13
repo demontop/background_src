@@ -349,6 +349,16 @@ PANPU_RTOS_CTEST_SRC    := ${GCCDIR}/ctest/SYSTEM/panpu_rtos_bringup_test.c
 PANPU_RTOS_LWIP_TEST_CTEST := panpu_rtos_lwip
 PANPU_RTOS_LWIP_CTEST_OBJECT := panpu_rtos_lwip_entry.o
 PANPU_RTOS_LWIP_CTEST_SRC := ${GCCDIR}/ctest/SYSTEM/panpu_rtos_lwip.c
+PANPU_RTOS_LWIP_NETIF_TEST_CTEST := panpu_rtos_lwip_netif_test
+PANPU_RTOS_LWIP_NETIF_CTEST_OBJECT := panpu_rtos_lwip_netif_entry.o
+PANPU_RTOS_LWIP_NETIF_CTEST_SRC := ${GCCDIR}/ctest/SYSTEM/panpu_rtos_lwip_netif_test.c
+PANPU_RTOS_EQOS_ALIAS_CTEST := panpu_rtos_eqos_smoke
+PANPU_RTOS_EQOS_TEST_CTEST := panpu_rtos_eqos_smoke_test
+PANPU_RTOS_EQOS_CTEST_OBJECT := panpu_rtos_eqos_smoke_entry.o
+PANPU_RTOS_EQOS_CTEST_SRC := ${GCCDIR}/ctest/SYSTEM/panpu_rtos_eqos_smoke_test.c
+PANPU_RTOS_EQOS_APB_TEST_CTEST := panpu_rtos_eqos_apb_rw_test
+PANPU_RTOS_EQOS_APB_CTEST_OBJECT := panpu_rtos_eqos_apb_rw_entry.o
+PANPU_RTOS_EQOS_APB_CTEST_SRC := ${GCCDIR}/ctest/SYSTEM/panpu_rtos_eqos_apb_rw_test.c
 PANPU_QSPI_COMPAT_DIR   := ${GCCDIR}/ctest/SYSTEM/qspi_rtos_compat
 PANPU_QSPI_CTEST_OBJECTS := cdns_qspi_example.o panpu_qspi.o
 PANPU_QSPI_INCLUDE_FLAGS := \
@@ -403,6 +413,22 @@ PANPU_RTOS_LWIP_CTEST_DEPS := \
 	$(wildcard ${GCCDIR}/panpu_rtos/third_party/LwIP/core/*.c) \
 	$(wildcard ${GCCDIR}/panpu_rtos/third_party/LwIP/core/ipv4/*.c) \
 	$(wildcard ${GCCDIR}/panpu_rtos/third_party/LwIP/netif/*.c)
+PANPU_RTOS_LWIP_NETIF_CTEST_DEPS := \
+	${PANPU_RTOS_LWIP_NETIF_CTEST_SRC} \
+	$(filter-out ${PANPU_RTOS_LWIP_CTEST_SRC} ${GCCDIR}/panpu_rtos/app/main_lwip.c ${GCCDIR}/panpu_rtos/app/panpu_lwip_demo.c ${GCCDIR}/panpu_rtos/app/panpu_lwip_demo.h,${PANPU_RTOS_LWIP_CTEST_DEPS})
+PANPU_RTOS_EQOS_CTEST_DEPS := \
+	${PANPU_RTOS_EQOS_CTEST_SRC} \
+	${GCCDIR}/include/sys.h \
+	${GCCDIR}/include/uvm_test_lib.h \
+	${GCCDIR}/panpu_rtos/board/panpu_diag.h \
+	${GCCDIR}/panpu_rtos/board/panpu_eth_driver.c \
+	${GCCDIR}/panpu_rtos/board/panpu_eth_driver.h \
+	${GCCDIR}/panpu_rtos/board/panpu_eth_eqos.c \
+	${GCCDIR}/panpu_rtos/board/panpu_eth_eqos.h
+PANPU_RTOS_EQOS_APB_CTEST_DEPS := \
+	${PANPU_RTOS_EQOS_APB_CTEST_SRC} \
+	${GCCDIR}/include/sys.h \
+	${GCCDIR}/include/uvm_test_lib.h
 PANPU_RTOS_SYSTICK_OBJECT := panpu_rtos_systick_hal.o
 PANPU_RTOS_SYSTICK_SRC    := ${GCCDIR}/include/systick_lib.c
 PANPU_RTOS_CTEST_CPUFLAGS := $(CPUFLAGS)
@@ -422,13 +448,24 @@ PANPU_RTOS_INCLUDE_FLAGS := \
 	-I ${GCCDIR}/panpu_rtos/third_party/FreeRTOS/include \
 	-I ${GCCDIR}/panpu_rtos/third_party/FreeRTOS/portable/GCC/ARM_CM7/r0p1 \
 	-I ${GCCDIR}/panpu_rtos/third_party/LwIP/include
+PANPU_RTOS_EQOS_INCLUDE_FLAGS := \
+	-I ${GCCDIR}/include
 
 ifneq ($(filter ${CTEST},${PANPU_RTOS_ALIAS_CTEST} ${PANPU_RTOS_TEST_CTEST}),)
 CORE_OBJECT := sys.o uvm_test_lib.o ${PANPU_RTOS_SYSTICK_OBJECT}
 CTEST_OBJECT := ${PANPU_RTOS_CTEST_OBJECT}
+else ifneq ($(filter ${CTEST},${PANPU_RTOS_EQOS_ALIAS_CTEST} ${PANPU_RTOS_EQOS_TEST_CTEST}),)
+CORE_OBJECT := sys.o uvm_test_lib.o
+CTEST_OBJECT := ${PANPU_RTOS_EQOS_CTEST_OBJECT}
+else ifneq ($(filter ${CTEST},${PANPU_RTOS_EQOS_APB_TEST_CTEST}),)
+CORE_OBJECT := sys.o uvm_test_lib.o
+CTEST_OBJECT := ${PANPU_RTOS_EQOS_APB_CTEST_OBJECT}
 else ifneq ($(filter ${CTEST},${PANPU_RTOS_LWIP_TEST_CTEST}),)
 CORE_OBJECT := sys.o uvm_test_lib.o ${PANPU_RTOS_SYSTICK_OBJECT}
 CTEST_OBJECT := ${PANPU_RTOS_LWIP_CTEST_OBJECT}
+else ifneq ($(filter ${CTEST},${PANPU_RTOS_LWIP_NETIF_TEST_CTEST}),)
+CORE_OBJECT := sys.o uvm_test_lib.o ${PANPU_RTOS_SYSTICK_OBJECT}
+CTEST_OBJECT := ${PANPU_RTOS_LWIP_NETIF_CTEST_OBJECT}
 else
 CTEST_OBJECT := ${CTEST}.o
 endif
@@ -610,6 +647,18 @@ ${PANPU_RTOS_CTEST_OBJECT}: ${PANPU_RTOS_CTEST_DEPS}
 ${PANPU_RTOS_LWIP_CTEST_OBJECT}: ${PANPU_RTOS_LWIP_CTEST_DEPS}
 	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
 	 $(CC) -c $(PANPU_RTOS_CTEST_CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_RTOS_INCLUDE_FLAGS}
+
+${PANPU_RTOS_LWIP_NETIF_CTEST_OBJECT}: ${PANPU_RTOS_LWIP_NETIF_CTEST_DEPS}
+	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
+	 $(CC) -c $(PANPU_RTOS_CTEST_CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_RTOS_INCLUDE_FLAGS}
+
+${PANPU_RTOS_EQOS_CTEST_OBJECT}: ${PANPU_RTOS_EQOS_CTEST_DEPS}
+	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
+	 $(CC) -c $(PANPU_RTOS_CTEST_CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_RTOS_EQOS_INCLUDE_FLAGS}
+
+${PANPU_RTOS_EQOS_APB_CTEST_OBJECT}: ${PANPU_RTOS_EQOS_APB_CTEST_DEPS}
+	 @echo  -e "\e[1;44mPrepare $@ \e[0m"
+	 $(CC) -c $(PANPU_RTOS_CTEST_CPUFLAGS) $(CFLAGS) $< -o ${HEXDIR}/$@ ${PANPU_RTOS_EQOS_INCLUDE_FLAGS}
 
 ${PANPU_RTOS_SYSTICK_OBJECT}: ${PANPU_RTOS_SYSTICK_SRC}
 	 @echo  -e "\e[1;44mPrepare $@ \e[0m"

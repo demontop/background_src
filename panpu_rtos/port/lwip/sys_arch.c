@@ -32,6 +32,8 @@
 
 #include "eth.h"
 
+#include "../../board/panpu_diag.h"
+
 #include <lwip/opt.h>
 #include <lwip/arch.h>
 
@@ -51,6 +53,116 @@
 
 int errno;
 
+#ifndef PANPU_LWIP_USE_STATIC_SYS_ARCH
+#define PANPU_LWIP_USE_STATIC_SYS_ARCH 0
+#endif
+
+#ifndef PANPU_LWIP_VERBOSE_STAGE_CODES
+#define PANPU_LWIP_VERBOSE_STAGE_CODES 0U
+#endif
+
+static void sys_arch_stage(const char *tag) {
+#if (PANPU_LWIP_VERBOSE_STAGE_CODES != 0U)
+  const char *p = tag;
+
+  while (*p != '\0') {
+    panpu_diag_putc(*p);
+    p++;
+  }
+#if (PANPU_ENABLE_LOG_PRINT != 0U)
+  printf("%s\n", tag);
+#endif
+#else
+  (void)tag;
+#endif
+}
+
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH && ( configSUPPORT_STATIC_ALLOCATION != 1 )
+#error PANPU_LWIP_USE_STATIC_SYS_ARCH requires configSUPPORT_STATIC_ALLOCATION == 1
+#endif
+
+#define SYS_THREAD_MAX 4
+
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+#define SYS_STATIC_SYNC_MAX          8U
+#define SYS_STATIC_MBOX_MAX          4U
+#define SYS_STATIC_MBOX_SIZE_MAX     16U
+#define SYS_STATIC_THREAD_STACK_WORDS 4096U
+
+static StaticSemaphore_t s_static_sync_pool[SYS_STATIC_SYNC_MAX];
+static SemaphoreHandle_t s_static_sync_handle[SYS_STATIC_SYNC_MAX];
+static u8_t s_static_sync_in_use[SYS_STATIC_SYNC_MAX];
+
+static StaticQueue_t s_static_mbox_pool[SYS_STATIC_MBOX_MAX];
+static QueueHandle_t s_static_mbox_handle[SYS_STATIC_MBOX_MAX];
+static u8_t s_static_mbox_in_use[SYS_STATIC_MBOX_MAX];
+static void *s_static_mbox_storage[SYS_STATIC_MBOX_MAX][SYS_STATIC_MBOX_SIZE_MAX];
+
+static StaticTask_t s_static_thread_tcb[SYS_THREAD_MAX];
+static StackType_t s_static_thread_stack[SYS_STATIC_THREAD_STACK_WORDS];
+static u16_t s_static_thread_stack_words_used;
+
+static int
+sys_static_sync_alloc_slot(void)
+{
+  int i;
+
+  for (i = 0; i < (int)SYS_STATIC_SYNC_MAX; i++) {
+    if (s_static_sync_in_use[i] == 0U) {
+      s_static_sync_in_use[i] = 1U;
+      s_static_sync_handle[i] = NULL;
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+static void
+sys_static_sync_release_slot(SemaphoreHandle_t handle)
+{
+  int i;
+
+  for (i = 0; i < (int)SYS_STATIC_SYNC_MAX; i++) {
+    if ((s_static_sync_in_use[i] != 0U) && (s_static_sync_handle[i] == handle)) {
+      s_static_sync_in_use[i] = 0U;
+      s_static_sync_handle[i] = NULL;
+      return;
+    }
+  }
+}
+
+static int
+sys_static_mbox_alloc_slot(void)
+{
+  int i;
+
+  for (i = 0; i < (int)SYS_STATIC_MBOX_MAX; i++) {
+    if (s_static_mbox_in_use[i] == 0U) {
+      s_static_mbox_in_use[i] = 1U;
+      s_static_mbox_handle[i] = NULL;
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+static void
+sys_static_mbox_release_slot(QueueHandle_t handle)
+{
+  int i;
+
+  for (i = 0; i < (int)SYS_STATIC_MBOX_MAX; i++) {
+    if ((s_static_mbox_in_use[i] != 0U) && (s_static_mbox_handle[i] == handle)) {
+      s_static_mbox_in_use[i] = 0U;
+      s_static_mbox_handle[i] = NULL;
+      return;
+    }
+  }
+}
+#endif
+
 
 u32_t lwip_sys_now;
 
@@ -63,8 +175,6 @@ struct timeoutlist
 	struct sys_timeouts timeouts;
 	xTaskHandle pid;
 };
-
-#define SYS_THREAD_MAX 4
 
 static struct timeoutlist s_timeoutlist[SYS_THREAD_MAX];
 
@@ -97,6 +207,13 @@ sys_init(void)
 	}
 	// keep track of how many threads have been created
 	s_nextthread = 0;
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+	memset(s_static_sync_in_use, 0, sizeof(s_static_sync_in_use));
+	memset(s_static_sync_handle, 0, sizeof(s_static_sync_handle));
+	memset(s_static_mbox_in_use, 0, sizeof(s_static_mbox_in_use));
+	memset(s_static_mbox_handle, 0, sizeof(s_static_mbox_handle));
+	s_static_thread_stack_words_used = 0U;
+#endif
 }
 
 struct sys_timeouts *sys_arch_timeouts(void)
@@ -141,17 +258,40 @@ void sys_arch_unprotect(sys_prot_t pval)
 err_t
 sys_sem_new(sys_sem_t *sem, u8_t count)
 {
+  sys_arch_stage("Z2");
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+  int slot = sys_static_sync_alloc_slot();
+
+  if (slot < 0) {
+    sys_arch_stage("XZ");
+    printf("[sys_arch]:static sem pool exhausted!\n");
+    return ERR_MEM;
+  }
+
+  /* 创建 sem */
+  if(count <= 1)
+  {
+    *sem = xSemaphoreCreateBinaryStatic(&s_static_sync_pool[slot]);
+    if((count == 1) && (*sem != SYS_SEM_NULL))
+    {
+      sys_sem_signal(sem);
+    }
+  }
+  else
+    *sem = xSemaphoreCreateCountingStatic(count, count, &s_static_sync_pool[slot]);
+#else
   /* 创建 sem */
   if(count <= 1)
   {    
     *sem = xSemaphoreCreateBinary();
     if(count == 1)
     {
-      sys_sem_signal(*sem);
+      sys_sem_signal(sem);
     }
   }
   else
     *sem = xSemaphoreCreateCounting(count,count);
+#endif
   
 #if SYS_STATS
 	++lwip_stats.sys.sem.used;
@@ -161,13 +301,23 @@ sys_sem_new(sys_sem_t *sem, u8_t count)
 #endif /* SYS_STATS */
   
   if(*sem != SYS_SEM_NULL)
+  {
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+    s_static_sync_handle[slot] = *sem;
+#endif
+    sys_arch_stage("Z3");
     return ERR_OK;
+  }
   else
   {
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+    s_static_sync_in_use[slot] = 0U;
+#endif
 #if SYS_STATS
     ++lwip_stats.sys.sem.err;
 #endif /* SYS_STATS */
     printf("[sys_arch]:new sem fail!\n");
+    sys_arch_stage("XZ");
     return ERR_MEM;
   }
 }
@@ -179,7 +329,13 @@ sys_sem_free(sys_sem_t *sem)
    --lwip_stats.sys.sem.used;
 #endif /* SYS_STATS */
   /* 删除 sem */
-  vSemaphoreDelete(*sem);
+  if(*sem != SYS_SEM_NULL)
+  {
+    vSemaphoreDelete(*sem);
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+    sys_static_sync_release_slot(*sem);
+#endif
+  }
   *sem = SYS_SEM_NULL;
 }
 
@@ -243,13 +399,36 @@ sys_sem_signal(sys_sem_t *sem)
 err_t
 sys_mutex_new(sys_mutex_t *mutex)
 {
+  sys_arch_stage("Z4");
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+  int slot = sys_static_sync_alloc_slot();
+
+  if (slot < 0) {
+    sys_arch_stage("XZ");
+    printf("[sys_arch]:static mutex pool exhausted!\n");
+    return ERR_MEM;
+  }
+
+  *mutex = xSemaphoreCreateMutexStatic(&s_static_sync_pool[slot]);
+#else
   /* 创建 sem */   
   *mutex = xSemaphoreCreateMutex();
+#endif
   if(*mutex != SYS_MRTEX_NULL)
+  {
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+    s_static_sync_handle[slot] = *mutex;
+#endif
+    sys_arch_stage("Z5");
     return ERR_OK;
+  }
   else
   {
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+    s_static_sync_in_use[slot] = 0U;
+#endif
     printf("[sys_arch]:new mutex fail!\n");
+    sys_arch_stage("XZ");
     return ERR_MEM;
   }
 }
@@ -257,7 +436,14 @@ sys_mutex_new(sys_mutex_t *mutex)
 void
 sys_mutex_free(sys_mutex_t *mutex)
 {
-  vSemaphoreDelete(*mutex);
+  if(*mutex != SYS_MRTEX_NULL)
+  {
+    vSemaphoreDelete(*mutex);
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+    sys_static_sync_release_slot(*mutex);
+#endif
+    *mutex = SYS_MRTEX_NULL;
+  }
 }
 
 void
@@ -284,6 +470,40 @@ sys_thread_t
 sys_thread_new(const char *name, lwip_thread_fn function, void *arg, int stacksize, int prio)
 {
   sys_thread_t handle = NULL;
+  sys_arch_stage("Z6");
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+  if ((stacksize <= 0) || (s_nextthread >= SYS_THREAD_MAX)) {
+    sys_arch_stage("XZ");
+    printf("[sys_arch]:static thread slot exhausted!\n");
+    return NULL;
+  }
+
+  if ((s_static_thread_stack_words_used + (u16_t)stacksize) > SYS_STATIC_THREAD_STACK_WORDS) {
+    sys_arch_stage("XZ");
+    printf("[sys_arch]:static thread stack exhausted!\n");
+    return NULL;
+  }
+
+  handle = xTaskCreateStatic((TaskFunction_t)function,
+                             (const char *)name,
+                             (uint32_t)stacksize,
+                             (void *)arg,
+                             (UBaseType_t)prio,
+                             &s_static_thread_stack[s_static_thread_stack_words_used],
+                             &s_static_thread_tcb[s_nextthread]);
+  if (handle == NULL) {
+    printf("[sys_arch]:create task fail!err:%#lx\n", (unsigned long)errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY);
+    sys_arch_stage("XZ");
+    return NULL;
+  }
+
+  s_timeoutlist[s_nextthread].pid = handle;
+  s_timeoutlist[s_nextthread].timeouts.next = NULL;
+  s_static_thread_stack_words_used = (u16_t)(s_static_thread_stack_words_used + (u16_t)stacksize);
+  s_nextthread++;
+  sys_arch_stage("Z7");
+  return handle;
+#else
   BaseType_t xReturn = pdPASS;
   /* 创建MidPriority_Task任务 */
   xReturn = xTaskCreate((TaskFunction_t )function,  /* 任务入口函数 */
@@ -295,32 +515,78 @@ sys_thread_new(const char *name, lwip_thread_fn function, void *arg, int stacksi
   if(xReturn != pdPASS)
   {
     printf("[sys_arch]:create task fail!err:%#lx\n",xReturn);
+    sys_arch_stage("XZ");
     return NULL;
   }
+  if (s_nextthread < SYS_THREAD_MAX) {
+    s_timeoutlist[s_nextthread].pid = handle;
+    s_timeoutlist[s_nextthread].timeouts.next = NULL;
+    s_nextthread++;
+  }
+  sys_arch_stage("Z7");
   return handle;
+#endif
 }
 
 err_t
 sys_mbox_new(sys_mbox_t *mbox, int size)
 {
-    /* 创建Test_Queue */
+  sys_arch_stage("Z0");
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+  int slot = sys_static_mbox_alloc_slot();
+
+  if (slot < 0) {
+    sys_arch_stage("XZ");
+    printf("[sys_arch]:static mbox pool exhausted!\n");
+    return ERR_MEM;
+  }
+
+  if ((size <= 0) || ((u32_t)size > SYS_STATIC_MBOX_SIZE_MAX)) {
+    s_static_mbox_in_use[slot] = 0U;
+    sys_arch_stage("XZ");
+    printf("[sys_arch]:static mbox size invalid:%d\n", size);
+    return ERR_MEM;
+  }
+
+  *mbox = xQueueCreateStatic((UBaseType_t)size,
+                             (UBaseType_t)sizeof(void *),
+                             (uint8_t *)s_static_mbox_storage[slot],
+                             &s_static_mbox_pool[slot]);
+#else
+  /* 创建Test_Queue */
   *mbox = xQueueCreate((UBaseType_t ) size,/* 消息队列的长度 */
                        (UBaseType_t ) sizeof(void *));/* 消息的大小 */
+#endif
 #if SYS_STATS
       ++lwip_stats.sys.mbox.used;
       if (lwip_stats.sys.mbox.max < lwip_stats.sys.mbox.used) {
          lwip_stats.sys.mbox.max = lwip_stats.sys.mbox.used;
-	  }
+ 	  }
 #endif /* SYS_STATS */
 	if(NULL == *mbox)
+  {
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+    s_static_mbox_in_use[slot] = 0U;
+#endif
+    sys_arch_stage("XZ");
     return ERR_MEM;
+  }
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+  s_static_mbox_handle[slot] = *mbox;
+#endif
   
+  sys_arch_stage("Z1");
   return ERR_OK;
 }
 
 void
 sys_mbox_free(sys_mbox_t *mbox)
 {
+  if(*mbox == SYS_MBOX_NULL)
+  {
+    return;
+  }
+
   if( uxQueueMessagesWaiting( *mbox ) )
 	{
 		/* Line for breakpoint.  Should never break here! */
@@ -332,7 +598,14 @@ sys_mbox_free(sys_mbox_t *mbox)
 		// TODO notify the user of failure.
 	}
   
-  vQueueDelete(*mbox);
+  if(*mbox != SYS_MBOX_NULL)
+  {
+    vQueueDelete(*mbox);
+#if PANPU_LWIP_USE_STATIC_SYS_ARCH
+    sys_static_mbox_release_slot(*mbox);
+#endif
+    *mbox = SYS_MBOX_NULL;
+  }
   
 #if SYS_STATS
      --lwip_stats.sys.mbox.used;

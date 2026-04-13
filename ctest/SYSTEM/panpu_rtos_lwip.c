@@ -38,7 +38,13 @@
 #define configUSE_MUTEXES 1
 #define configUSE_COUNTING_SEMAPHORES 1
 #define configSUPPORT_DYNAMIC_ALLOCATION 1
-#define configTOTAL_HEAP_SIZE ((size_t)(64U * 1024U))
+#define configTOTAL_HEAP_SIZE ((size_t)(32U * 1024U))
+
+#define PANPU_LWIP_USE_STATIC_SYS_ARCH 1
+#define PANPU_LWIP_EQOS_USE_SMOKE_INIT 1
+#define PANPU_LWIP_EQOS_CLOCK_INIT 1
+#define PANPU_ETH_EQOS_ENABLE_EXTENDED_DEBUG 0
+#define PANPU_LWIP_VERBOSE_STAGE_CODES 1
 
 #define LWIP_TCP 0
 #define LWIP_UDP 1
@@ -51,7 +57,7 @@
 #define LWIP_SOCKET 0
 #define LWIP_STATS 0
 #define LWIP_DEBUG 0
-#define MEM_SIZE (4 * 1024)
+#define MEM_SIZE (2 * 1024)
 #define MEMP_NUM_PBUF 4
 #define MEMP_NUM_UDP_PCB 2
 #define MEMP_NUM_SYS_TIMEOUT 6
